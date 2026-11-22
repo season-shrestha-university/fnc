@@ -371,6 +371,7 @@ describe("CheckInView", () => {
     await waitFor(() => {
       expect(deleteEvent).toHaveBeenCalledWith("evt-1");
     });
+    expect(screen.queryByText("Ready when you are.")).not.toBeInTheDocument();
   });
 
   it("supports Undo on the success door sheet and shows error door sheet for unknown IDs", async () => {

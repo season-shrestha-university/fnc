@@ -553,9 +553,6 @@ export default function CheckInView({
 
   async function handleDeleteEvent(targetEventId: string) {
     await deleteEventAction(targetEventId);
-    setCurrentEvent(null);
-    setMembers([]);
-    setIsAttendanceOpen(false);
     setIsEventOpen(false);
     showToast("Event and check-in data deleted", "success");
     startTransition(() => router.push("/events"));
