@@ -286,17 +286,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
       const { error } = await getSupabaseBrowserClient().auth.signOut();
       if (error) {
         showToast(error.message, "error");
-        setIsSigningOut(false);
         return;
       }
       await clearDeviceCaches();
-      showToast("Signed out successfully", "success");
       router.replace("/login");
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Unable to sign out",
         "error",
       );
+    } finally {
       setIsSigningOut(false);
     }
   }

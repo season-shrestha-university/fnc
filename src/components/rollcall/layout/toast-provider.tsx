@@ -143,8 +143,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return () => {
       clearDoorTimers();
       clearTopTimers();
+      queuedTopToastRef.current = null;
+      updateTopToast(null);
+      setDoorSheet(null);
     };
-  }, [clearDoorTimers, clearTopTimers]);
+  }, [clearDoorTimers, clearTopTimers, updateTopToast]);
 
   const startDoorExit = useCallback(() => {
     clearDoorTimers();

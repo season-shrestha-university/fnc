@@ -147,6 +147,8 @@ describe("AppShell sign-out and cache lifecycle", () => {
     expect(window.localStorage.getItem(OUTBOX_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(ACTIVE_USER_STORAGE_KEY)).toBeNull();
     expect(deleteCache).toHaveBeenCalledWith(PHOTO_CACHE_NAME);
+    expect(signOutBtn).toHaveTextContent("Sign out");
+    expect(signOutBtn).not.toBeDisabled();
   });
 
   it("keeps device state and does not navigate when sign-out fails", async () => {
