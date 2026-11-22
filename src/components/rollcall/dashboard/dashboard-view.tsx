@@ -137,7 +137,7 @@ export function DashboardMetrics({ events }: { events: EventSummary[] }) {
                   Total events
                 </span>
                 <span className="mt-0.5 hidden text-sm text-muted-foreground sm:block">
-                  Across your workspace
+                  Across RollCall
                 </span>
               </div>
             </article>

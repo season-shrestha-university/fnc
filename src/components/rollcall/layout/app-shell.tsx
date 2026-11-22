@@ -192,7 +192,7 @@ function DrawerFooter({
             Season Shrestha
           </strong>
           <span className="mt-0.5 block text-xs font-semibold text-muted-foreground">
-            Workspace · Volunteer
+            RollCall · Volunteer
           </span>
         </div>
       </div>
