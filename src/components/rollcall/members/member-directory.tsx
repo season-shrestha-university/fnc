@@ -29,6 +29,7 @@ import { Avatar } from "@/components/rollcall/check-in/attendance-view";
 import { useToast } from "@/components/rollcall/layout/toast-provider";
 import { CreateMemberWizardDialog } from "@/components/rollcall/members/create-member-wizard-dialog";
 import { EditMemberDialog } from "@/components/rollcall/members/edit-member-dialog";
+import { printMemberQr } from "@/components/rollcall/members/member-qr-print";
 import {
   getAvatarColor,
   getInitials,
@@ -369,22 +370,19 @@ export default function MemberDirectory({
     if (!qrDataUrl || !selectedMember) return;
     setIsPrintingQr(true);
     try {
-      const printWindow = window.open("", "_blank", "width=500,height=600");
-      if (!printWindow) {
-        onMessage("Allow pop-ups to print a QR code", "error");
-        return;
+      const result = printMemberQr({
+        name: selectedMember.name,
+        memberId: selectedMember.memberId,
+        qrDataUrl,
+      });
+      if (!result.ok) {
+        onMessage(
+          result.reason === "popup-blocked"
+            ? "Allow pop-ups to print a QR code"
+            : "Unable to print this member QR code",
+          "error",
+        );
       }
-      printWindow.document.write(`
-        <title>${selectedMember.name} member QR</title>
-        <main style="font-family: sans-serif; text-align: center; padding: 32px">
-          <h1>${selectedMember.name}</h1>
-          <img src="${qrDataUrl}" alt="QR code for ${selectedMember.memberId}" />
-          <p>${selectedMember.memberId}</p>
-        </main>
-      `);
-      printWindow.document.close();
-      printWindow.focus();
-      printWindow.print();
     } finally {
       setIsPrintingQr(false);
     }

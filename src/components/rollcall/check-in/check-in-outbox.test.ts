@@ -2,16 +2,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DirectoryMember } from "@/app/actions";
 import {
+  ACTIVE_USER_STORAGE_KEY,
+  clearDeviceCaches,
   enqueueOutboxCheckIn,
   enqueueOutboxDelete,
   findRosterMember,
   flushOutbox,
+  getPendingOutboxCount,
   getRetryDelayMs,
   loadCachedRoster,
   loadOutbox,
   mergeCheckInsWithOutbox,
+  OUTBOX_STORAGE_KEY,
+  PHOTO_CACHE_NAME,
+  reconcileCacheOwner,
   removeOutboxCheckIn,
+  ROSTER_STORAGE_KEY,
   saveCachedRoster,
+  subscribeOutboxCount,
   warmMemberPhotos,
 } from "./check-in-outbox";
 
@@ -48,15 +56,38 @@ describe("check-in-outbox", () => {
     });
   });
 
-  it("persists and queries the local member roster", () => {
+  it("persists only minimal non-PII fields in the local member roster", () => {
     saveCachedRoster(sampleRoster);
+
+    const rawStored = window.localStorage.getItem(ROSTER_STORAGE_KEY) ?? "";
+    expect(rawStored).not.toContain("ada@example.com");
+    expect(rawStored).not.toContain("555-0100");
+    expect(rawStored).not.toContain("10 Downing St");
+    expect(rawStored).not.toContain("1815-12-10");
+
     const loaded = loadCachedRoster();
-    expect(loaded).toEqual(sampleRoster);
+    expect(loaded).toEqual([
+      {
+        id: "uuid-1",
+        memberId: "FNC-001",
+        name: "Ada Lovelace",
+        pictureUrl: "https://example.com/ada.webp",
+      },
+      {
+        id: "uuid-2",
+        memberId: "FNC-002",
+        name: "Grace Hopper",
+        pictureUrl: "",
+      },
+    ]);
     expect(findRosterMember(loaded, "  FNC-001 ")?.name).toBe("Ada Lovelace");
     expect(findRosterMember(loaded, "UNKNOWN")).toBeUndefined();
   });
 
-  it("enqueues, merges, and removes pending outbox check-ins per event", () => {
+  it("omits optional PII from queued outbox snapshots and notifies subscribers", () => {
+    const counts: number[] = [];
+    const unsubscribe = subscribeOutboxCount((count) => counts.push(count));
+
     const item = enqueueOutboxCheckIn(
       "evt-1",
       sampleRoster[0],
@@ -65,8 +96,19 @@ describe("check-in-outbox", () => {
 
     expect(item.clientCheckInId).toMatch(/^local-/);
     expect(item.memberSnapshot.syncStatus).toBe("pending");
+    expect(item.memberSnapshot.email).toBeUndefined();
+    expect(item.memberSnapshot.phone).toBeUndefined();
+    expect(item.memberSnapshot.address).toBeUndefined();
+    expect(item.memberSnapshot.dob).toBeUndefined();
+
+    const rawOutbox = window.localStorage.getItem(OUTBOX_STORAGE_KEY) ?? "";
+    expect(rawOutbox).not.toContain("ada@example.com");
+    expect(rawOutbox).not.toContain("10 Downing St");
+
     expect(loadOutbox("evt-1")).toHaveLength(1);
     expect(loadOutbox("evt-2")).toHaveLength(0);
+    expect(getPendingOutboxCount()).toBe(1);
+    expect(counts).toEqual([1]);
 
     const merged = mergeCheckInsWithOutbox(
       [
@@ -91,6 +133,8 @@ describe("check-in-outbox", () => {
 
     removeOutboxCheckIn(item.clientCheckInId);
     expect(loadOutbox("evt-1")).toHaveLength(0);
+    expect(counts).toEqual([1, 0]);
+    unsubscribe();
   });
 
   it("deduplicates pending outbox items when already synced on the server", () => {
@@ -117,7 +161,7 @@ describe("check-in-outbox", () => {
     expect(merged[0].syncStatus).toBe("synced");
   });
 
-  it("flushes outbox items in FIFO order when online and increments retryCount on failure", async () => {
+  it("flushes outbox items in FIFO order when online, serializes concurrent flushes, and increments retryCount on failure", async () => {
     const first = enqueueOutboxCheckIn("evt-1", sampleRoster[0]);
     const second = enqueueOutboxCheckIn("evt-1", sampleRoster[1]);
 
@@ -174,21 +218,121 @@ describe("check-in-outbox", () => {
       };
     });
 
-    const successResult = await flushOutbox({
-      eventId: "evt-1",
-      syncFn: successSync,
-      onItemSynced,
-    });
+    const [firstFlush, concurrentFlush] = await Promise.all([
+      flushOutbox({
+        eventId: "evt-1",
+        syncFn: successSync,
+        onItemSynced,
+      }),
+      flushOutbox({
+        eventId: "evt-1",
+        syncFn: successSync,
+      }),
+    ]);
 
     expect(syncedOrder).toEqual(["FNC-001", "FNC-002"]);
-    expect(successResult).toEqual({
+    expect(firstFlush).toEqual({
       syncedCount: 2,
+      remainingCount: 0,
+      hadError: false,
+    });
+    expect(concurrentFlush).toEqual({
+      syncedCount: 0,
       remainingCount: 0,
       hadError: false,
     });
     expect(onItemSynced).toHaveBeenCalledTimes(2);
     expect(loadOutbox("evt-1")).toHaveLength(0);
     expect(second.clientCheckInId).toMatch(/^local-/);
+  });
+
+  it("clears roster, outbox, active-user marker, and photo cache on clearDeviceCaches", async () => {
+    const deleteCache = vi.fn().mockResolvedValue(true);
+    Object.defineProperty(window, "caches", {
+      configurable: true,
+      value: { delete: deleteCache },
+    });
+
+    saveCachedRoster(sampleRoster);
+    enqueueOutboxCheckIn("evt-1", sampleRoster[0]);
+    window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, "user-a");
+
+    await clearDeviceCaches();
+
+    expect(window.localStorage.getItem(ROSTER_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(OUTBOX_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ACTIVE_USER_STORAGE_KEY)).toBeNull();
+    expect(deleteCache).toHaveBeenCalledWith(PHOTO_CACHE_NAME);
+  });
+
+  it("reconciles cache ownership across accounts and sanitizes legacy pre-upgrade caches", async () => {
+    const deleteCache = vi.fn().mockResolvedValue(true);
+    Object.defineProperty(window, "caches", {
+      configurable: true,
+      value: { delete: deleteCache },
+    });
+
+    // Legacy device state: no active user marker, full PII in roster and outbox.
+    window.localStorage.setItem(
+      ROSTER_STORAGE_KEY,
+      JSON.stringify(sampleRoster),
+    );
+    window.localStorage.setItem(
+      OUTBOX_STORAGE_KEY,
+      JSON.stringify([
+        {
+          kind: "check_in",
+          clientCheckInId: "local-legacy-1",
+          eventId: "evt-1",
+          memberUuid: "uuid-1",
+          memberId: "FNC-001",
+          createdDate: "2026-11-20",
+          createdAt: "2026-11-20T10:00:00.000Z",
+          retryCount: 0,
+          memberSnapshot: {
+            checkInId: "local-legacy-1",
+            id: "FNC-001",
+            name: "Ada Lovelace",
+            initials: "AL",
+            date: "2026-11-20",
+            createdDate: "2026-11-20",
+            color: "bg-[#e3f2ef] text-[#0b5e52]",
+            email: "ada@example.com",
+            phone: "555-0100",
+            address: "10 Downing St",
+            dob: "1815-12-10",
+            pictureUrl: "https://example.com/ada.webp",
+            syncStatus: "pending",
+          },
+        },
+      ]),
+    );
+
+    const legacyResult = await reconcileCacheOwner("user-a");
+    expect(legacyResult).toEqual({ cleared: false });
+    expect(window.localStorage.getItem(ROSTER_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ACTIVE_USER_STORAGE_KEY)).toBe("user-a");
+    const sanitizedOutbox = loadOutbox();
+    expect(sanitizedOutbox).toHaveLength(1);
+    const rawOutbox = window.localStorage.getItem(OUTBOX_STORAGE_KEY) ?? "";
+    expect(rawOutbox).not.toContain("ada@example.com");
+    expect(rawOutbox).not.toContain("10 Downing St");
+
+    // Same user signing back in keeps queued items intact.
+    saveCachedRoster(sampleRoster);
+    const sameUserResult = await reconcileCacheOwner("user-a");
+    expect(sameUserResult).toEqual({ cleared: false });
+    expect(loadOutbox()).toHaveLength(1);
+    expect(loadCachedRoster()).toHaveLength(2);
+    expect(deleteCache).not.toHaveBeenCalled();
+
+    // Different user signing in wipes all previous caches.
+    const switchedResult = await reconcileCacheOwner("user-b");
+    expect(switchedResult).toEqual({ cleared: true });
+    expect(window.localStorage.getItem(ACTIVE_USER_STORAGE_KEY)).toBe("user-b");
+    expect(loadOutbox()).toHaveLength(0);
+    expect(loadCachedRoster()).toHaveLength(0);
+    expect(deleteCache).toHaveBeenCalledWith(PHOTO_CACHE_NAME);
   });
 
   it("computes bounded exponential retry delays", () => {
@@ -223,7 +367,7 @@ describe("check-in-outbox", () => {
       "",
     ]);
 
-    expect(open).toHaveBeenCalledWith("rollcall-member-photos-v1");
+    expect(open).toHaveBeenCalledWith(PHOTO_CACHE_NAME);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy).toHaveBeenCalledWith("https://example.com/new.webp", {
       signal: undefined,

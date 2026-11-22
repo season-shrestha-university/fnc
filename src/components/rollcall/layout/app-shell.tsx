@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -13,10 +13,18 @@ import {
   X,
 } from "lucide-react";
 
+import { checkInMember, removeCheckIn } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import RollCallLogo from "@/components/brand/rollcall-logo";
 import { Avatar } from "@/components/rollcall/check-in/attendance-view";
+import {
+  clearDeviceCaches,
+  flushOutbox,
+  getPendingOutboxCount,
+  reconcileCacheOwner,
+  subscribeOutboxCount,
+} from "@/components/rollcall/check-in/check-in-outbox";
 import { useToast } from "@/components/rollcall/layout/toast-provider";
 
 const navItems = [
@@ -133,13 +141,18 @@ function ActiveNavLinks({
 
 function DrawerFooter({
   isSigningOut,
+  pendingOutboxCount,
   onSignOut,
   onHelp,
 }: {
   isSigningOut: boolean;
+  pendingOutboxCount: number;
   onSignOut: () => void;
   onHelp: () => void;
 }) {
+  const hasPendingOutbox = pendingOutboxCount > 0;
+  const pendingLabel = `${pendingOutboxCount} check-in${pendingOutboxCount === 1 ? "" : "s"} waiting to sync`;
+
   return (
     <div className="mt-auto flex flex-col gap-1 pt-4">
       <Button
@@ -155,12 +168,22 @@ function DrawerFooter({
         variant="ghost"
         aria-label="Sign out"
         className="min-h-12 w-full justify-start gap-3 px-3 py-2.5 text-[15px] font-bold text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        disabled={hasPendingOutbox}
         onClick={onSignOut}
         loading={isSigningOut}
       >
         {!isSigningOut && <LogOut className="size-5" />}
         <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
       </Button>
+
+      {hasPendingOutbox && (
+        <p
+          role="status"
+          className="px-3 text-xs font-semibold leading-4 text-muted-foreground"
+        >
+          {pendingLabel} — finish syncing before signing out.
+        </p>
+      )}
 
       <div className="mt-2 flex items-center gap-3 border-t border-border px-1.5 pt-[18px]">
         <Avatar initials="SS" small />
@@ -182,8 +205,81 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const showToast = useToast();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    async function flushPendingIfOnline() {
+      if (getPendingOutboxCount() === 0) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+      await flushOutbox({
+        syncFn: (item) =>
+          checkInMember(item.eventId, item.memberId, {
+            idempotent: true,
+            createdAt: item.createdAt,
+          }),
+        deleteFn: (item) => removeCheckIn(item.checkInId),
+      });
+    }
+
+    const syncCount = () => {
+      if (!active) return;
+      setPendingOutboxCount(getPendingOutboxCount());
+    };
+
+    syncCount();
+    const unsubscribe = subscribeOutboxCount((count) => {
+      if (!active) return;
+      setPendingOutboxCount(count);
+    });
+
+    void getSupabaseBrowserClient()
+      .auth.getUser()
+      .then(async ({ data }) => {
+        if (!active) return;
+        if (data?.user?.id) {
+          await reconcileCacheOwner(data.user.id);
+          syncCount();
+        }
+        await flushPendingIfOnline();
+      })
+      .catch(() => {
+        // Ignore session lookup errors; server actions enforce auth.
+      });
+
+    const handleOnline = () => {
+      void flushPendingIfOnline();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void flushPendingIfOnline();
+      }
+    };
+
+    window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
 
   async function signOut() {
+    const remaining = getPendingOutboxCount();
+    if (remaining > 0) {
+      setPendingOutboxCount(remaining);
+      showToast(
+        `${remaining} check-in${remaining === 1 ? "" : "s"} still waiting to sync. Please wait before signing out.`,
+        "error",
+      );
+      return;
+    }
+
     setIsMobileNavOpen(false);
     setIsSigningOut(true);
     try {
@@ -193,6 +289,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         setIsSigningOut(false);
         return;
       }
+      await clearDeviceCaches();
       showToast("Signed out successfully", "success");
       router.replace("/login");
     } catch (error) {
@@ -215,6 +312,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <NavLinks label="Primary navigation" />
           <DrawerFooter
             isSigningOut={isSigningOut}
+            pendingOutboxCount={pendingOutboxCount}
             onSignOut={() => void signOut()}
             onHelp={() => showToast("Help center coming soon")}
           />
@@ -247,6 +345,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               />
               <DrawerFooter
                 isSigningOut={isSigningOut}
+                pendingOutboxCount={pendingOutboxCount}
                 onSignOut={() => void signOut()}
                 onHelp={() => {
                   setIsMobileNavOpen(false);

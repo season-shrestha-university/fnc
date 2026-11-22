@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { reconcileCacheOwner } from "@/components/rollcall/check-in/check-in-outbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import RollCallLogo from "@/components/brand/rollcall-logo";
@@ -25,7 +26,7 @@ export default function SignInForm({ onSuccess }: SignInFormProps) {
     setError("");
     setIsSubmitting(true);
 
-    const { error: signInError } =
+    const { data, error: signInError } =
       await getSupabaseBrowserClient().auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -39,6 +40,10 @@ export default function SignInForm({ onSuccess }: SignInFormProps) {
       );
       setIsSubmitting(false);
       return;
+    }
+
+    if (data?.user?.id) {
+      await reconcileCacheOwner(data.user.id);
     }
 
     onSuccess?.();

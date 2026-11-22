@@ -247,10 +247,6 @@ describe("server actions", () => {
         id: "uuid-1",
         memberId: "FNC-100",
         name: "Ada Lovelace",
-        email: "ada@example.com",
-        phone: "555-0100",
-        address: "10 Downing",
-        dob: "1815-12-10",
         pictureUrl: "https://example.com/ada.jpg",
       },
     ]);

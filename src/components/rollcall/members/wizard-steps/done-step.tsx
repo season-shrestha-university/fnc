@@ -7,6 +7,7 @@ import { Check, Download, Plus, Printer, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ToastVariant } from "@/components/rollcall/layout/toast-provider";
 import type { DirectoryMember } from "@/app/actions";
+import { printMemberQr } from "@/components/rollcall/members/member-qr-print";
 
 type DoneStepProps = {
   member: DirectoryMember;
@@ -71,22 +72,19 @@ export function DoneStep({
     if (!qrDataUrl) return;
     setIsPrinting(true);
     try {
-      const printWindow = window.open("", "_blank", "width=500,height=600");
-      if (!printWindow) {
-        onMessage("Allow pop-ups to print a QR code", "error");
-        return;
+      const result = printMemberQr({
+        name: member.name,
+        memberId: member.memberId,
+        qrDataUrl,
+      });
+      if (!result.ok) {
+        onMessage(
+          result.reason === "popup-blocked"
+            ? "Allow pop-ups to print a QR code"
+            : "Unable to print this member QR code",
+          "error",
+        );
       }
-      printWindow.document.write(`
-        <title>${member.name} member QR</title>
-        <main style="font-family: sans-serif; text-align: center; padding: 32px">
-          <h1>${member.name}</h1>
-          <img src="${qrDataUrl}" alt="QR code for ${member.memberId}" />
-          <p>${member.memberId}</p>
-        </main>
-      `);
-      printWindow.document.close();
-      printWindow.focus();
-      printWindow.print();
     } finally {
       setIsPrinting(false);
     }

@@ -6,6 +6,13 @@ import { redirect } from "next/navigation";
 import { getCurrentDate, toDateOnly } from "@/lib/date";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
+export type RosterMember = {
+  id: string;
+  memberId: string;
+  name: string;
+  pictureUrl: string;
+};
+
 export type DashboardData = {
   event: {
     id: string;
@@ -14,7 +21,7 @@ export type DashboardData = {
     trackedFields: string[];
   } | null;
   memberCount: number;
-  roster: DirectoryMember[];
+  roster: RosterMember[];
   checkIns: Array<{
     checkInId: string;
     id: string;
@@ -176,7 +183,12 @@ export async function getDashboardData(
         : [],
     },
     memberCount: members?.length ?? 0,
-    roster: (members ?? []).map(mapDirectoryMember),
+    roster: (members ?? []).map((member) => ({
+      id: member.id,
+      memberId: member.member_id,
+      name: member.name,
+      pictureUrl: member.picture_url ?? "",
+    })),
     checkIns: (checkIns ?? []).flatMap((checkIn) => {
       const member = membersById.get(checkIn.member_id);
       if (!member) return [];

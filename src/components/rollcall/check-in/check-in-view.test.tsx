@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkInMember, deleteEvent, removeCheckIn, saveEvent } from "@/app/actions";
-import { loadOutbox } from "@/components/rollcall/check-in/check-in-outbox";
+import {
+  enqueueOutboxCheckIn,
+  loadOutbox,
+} from "@/components/rollcall/check-in/check-in-outbox";
 import CheckInView from "@/components/rollcall/check-in/check-in-view";
 import { ToastProvider } from "@/components/rollcall/layout/toast-provider";
 
@@ -413,5 +416,68 @@ describe("CheckInView", () => {
       expect(sheet).toHaveAttribute("data-variant", "error");
       expect(sheet).toHaveTextContent("Member not found");
     });
+  });
+
+  it("flushes pending outbox items and downloads attendance via GET /api/export/[eventId]", async () => {
+    const callOrder: string[] = [];
+    enqueueOutboxCheckIn("evt-1", roster[0]);
+
+    vi.mocked(checkInMember).mockImplementationOnce(async () => {
+      callOrder.push("sync");
+      return {
+        checkInId: "ci-server-1",
+        id: "FNC-001",
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        phone: "555-0100",
+        address: "10 Downing St",
+        dob: "1815-12-10",
+        pictureUrl: "https://example.com/ada.jpg",
+        createdDate: "2026-11-20",
+      };
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      callOrder.push("export");
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: {
+          "Content-Type":
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      });
+    });
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:http://localhost/export");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+
+    render(
+      <ToastProvider>
+        <CheckInView
+          event={event}
+          memberCount={10}
+          roster={roster}
+          checkIns={[]}
+        />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "View attendance" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith("/api/export/evt-1", {
+        method: "GET",
+        cache: "no-store",
+      });
+    });
+    expect(callOrder).toEqual(["sync", "export"]);
+    expect(loadOutbox("evt-1")).toHaveLength(0);
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+    fetchSpy.mockRestore();
   });
 });

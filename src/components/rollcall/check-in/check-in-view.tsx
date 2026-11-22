@@ -59,7 +59,6 @@ import {
 } from "@/components/rollcall/layout/toast-provider";
 import LocalDate from "@/components/rollcall/shared/local-date";
 import {
-  defaultTrackedFields,
   formatCheckInDate,
   getAvatarColor,
   getInitials,
@@ -141,7 +140,7 @@ export default function CheckInView({
   const [isSyncingOutbox, setIsSyncingOutbox] = useState(false);
   const [justSynced, setJustSynced] = useState(false);
   const checkInPendingRef = useRef(false);
-  const syncInFlightRef = useRef(false);
+  const syncInFlightPromiseRef = useRef<Promise<void> | null>(null);
   const retryTimerRef = useRef<number | null>(null);
   const retryAttemptRef = useRef(0);
   const justSyncedTimerRef = useRef<number | null>(null);
@@ -173,7 +172,11 @@ export default function CheckInView({
     : 0;
 
   async function triggerOutboxSync() {
-    if (!eventId || syncInFlightRef.current) return;
+    if (!eventId) return;
+    if (syncInFlightPromiseRef.current) {
+      await syncInFlightPromiseRef.current;
+      return;
+    }
     const queued = loadOutbox(eventId);
     setPendingCount(queued.length);
     if (queued.length === 0) return;
@@ -186,50 +189,54 @@ export default function CheckInView({
       retryTimerRef.current = null;
     }
 
-    syncInFlightRef.current = true;
     setIsSyncingOutbox(true);
-    try {
-      const result = await flushOutbox({
-        eventId,
-        syncFn: (item) =>
-          checkInMember(item.eventId, item.memberId, {
-            idempotent: true,
-            createdAt: item.createdAt,
-          }),
-        deleteFn: (item) => removeCheckIn(item.checkInId),
-        onItemSynced: (clientCheckInId, synced) => {
-          setMembers((current) =>
-            current.map((member) =>
-              member.checkInId === clientCheckInId
-                ? { ...toMember(synced), syncStatus: "synced" }
-                : member,
-            ),
-          );
-        },
-      });
-      setPendingCount(result.remainingCount);
-      if (result.remainingCount === 0) {
-        retryAttemptRef.current = 0;
-        if (result.syncedCount > 0) {
-          setJustSynced(true);
-          if (justSyncedTimerRef.current !== null) {
-            window.clearTimeout(justSyncedTimerRef.current);
+    const syncTask = (async () => {
+      try {
+        const result = await flushOutbox({
+          eventId,
+          syncFn: (item) =>
+            checkInMember(item.eventId, item.memberId, {
+              idempotent: true,
+              createdAt: item.createdAt,
+            }),
+          deleteFn: (item) => removeCheckIn(item.checkInId),
+          onItemSynced: (clientCheckInId, synced) => {
+            setMembers((current) =>
+              current.map((member) =>
+                member.checkInId === clientCheckInId
+                  ? { ...toMember(synced), syncStatus: "synced" }
+                  : member,
+              ),
+            );
+          },
+        });
+        setPendingCount(result.remainingCount);
+        if (result.remainingCount === 0) {
+          retryAttemptRef.current = 0;
+          if (result.syncedCount > 0) {
+            setJustSynced(true);
+            if (justSyncedTimerRef.current !== null) {
+              window.clearTimeout(justSyncedTimerRef.current);
+            }
+            justSyncedTimerRef.current = window.setTimeout(() => {
+              setJustSynced(false);
+            }, 3000);
           }
-          justSyncedTimerRef.current = window.setTimeout(() => {
-            setJustSynced(false);
-          }, 3000);
+        } else if (result.hadError) {
+          retryAttemptRef.current += 1;
+          const delay = getRetryDelayMs(retryAttemptRef.current);
+          retryTimerRef.current = window.setTimeout(() => {
+            void triggerSyncRef.current();
+          }, delay);
         }
-      } else if (result.hadError) {
-        retryAttemptRef.current += 1;
-        const delay = getRetryDelayMs(retryAttemptRef.current);
-        retryTimerRef.current = window.setTimeout(() => {
-          void triggerSyncRef.current();
-        }, delay);
+      } finally {
+        syncInFlightPromiseRef.current = null;
+        setIsSyncingOutbox(false);
       }
-    } finally {
-      syncInFlightRef.current = false;
-      setIsSyncingOutbox(false);
-    }
+    })();
+
+    syncInFlightPromiseRef.current = syncTask;
+    await syncTask;
   }
 
   useEffect(() => {
@@ -467,28 +474,22 @@ export default function CheckInView({
   }
 
   async function downloadExcel() {
+    if (!eventId) {
+      showToast("Unable to download attendance", "error");
+      return;
+    }
+
     setIsDownloading(true);
     let response: Response;
     try {
+      if (loadOutbox(eventId).length > 0 && navigator.onLine !== false) {
+        await triggerOutboxSync();
+      }
       response = await fetch(
-        `/api/export/${encodeURIComponent(eventId || "event")}`,
+        `/api/export/${encodeURIComponent(eventId)}`,
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            eventName: activeEvent,
-            trackedFields: currentEvent?.trackedFields ?? defaultTrackedFields,
-            members: members.map((member) => ({
-              id: member.id,
-              name: member.name,
-              email: member.email ?? "",
-              phone: member.phone ?? "",
-              address: member.address ?? "",
-              dob: member.dob ?? "",
-              pictureUrl: member.pictureUrl ?? "",
-              date: formatCheckInDate(member),
-            })),
-          }),
+          method: "GET",
+          cache: "no-store",
         },
       );
     } catch (error) {
@@ -504,7 +505,12 @@ export default function CheckInView({
 
     if (!response.ok) {
       setIsDownloading(false);
-      showToast("Unable to download attendance", "error");
+      showToast(
+        response.status === 401
+          ? "Please sign in again to download attendance"
+          : "Unable to download attendance",
+        "error",
+      );
       return;
     }
 

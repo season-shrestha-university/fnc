@@ -1,4 +1,4 @@
-import type { DashboardData, DirectoryMember } from "@/app/actions";
+import type { DashboardData, RosterMember } from "@/app/actions";
 import {
   getAvatarColor,
   getInitials,
@@ -6,11 +6,15 @@ import {
 import type { Member } from "@/components/rollcall/shared/types";
 import { toDateOnly } from "@/lib/date";
 
-const ROSTER_STORAGE_KEY = "rollcall.roster.v1";
-const OUTBOX_STORAGE_KEY = "rollcall.outbox.v1";
-const PHOTO_CACHE_NAME = "rollcall-member-photos-v1";
+export const ROSTER_STORAGE_KEY = "rollcall.roster.v1";
+export const OUTBOX_STORAGE_KEY = "rollcall.outbox.v1";
+export const ACTIVE_USER_STORAGE_KEY = "rollcall.activeUserId.v1";
+export const PHOTO_CACHE_NAME = "rollcall-member-photos-v1";
+const OUTBOX_CHANGE_EVENT = "rollcall:outbox-change";
 const MAX_RETRY_DELAY_MS = 15_000;
 const BASE_RETRY_DELAY_MS = 2_000;
+
+export type CachedRosterMember = RosterMember;
 
 export type OutboxCheckInItem = {
   kind?: "check_in";
@@ -33,6 +37,8 @@ export type OutboxDeleteItem = {
 };
 
 export type OutboxItem = OutboxCheckInItem | OutboxDeleteItem;
+
+let flushMutex: Promise<void> = Promise.resolve();
 
 function isDeleteItem(item: OutboxItem): item is OutboxDeleteItem {
   return item.kind === "delete";
@@ -73,19 +79,60 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-export function saveCachedRoster(roster: DirectoryMember[]): void {
-  writeJson(ROSTER_STORAGE_KEY, roster);
+function notifyOutboxChanged(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new Event(OUTBOX_CHANGE_EVENT));
+  } catch {
+    // Ignore synthetic event dispatch errors in non-standard environments.
+  }
 }
 
-export function loadCachedRoster(): DirectoryMember[] {
-  const parsed = readJson<DirectoryMember[]>(ROSTER_STORAGE_KEY, []);
-  return Array.isArray(parsed) ? parsed : [];
+function toCachedRosterMember(member: CachedRosterMember): CachedRosterMember {
+  return {
+    id: member.id,
+    memberId: member.memberId,
+    name: member.name,
+    pictureUrl: member.pictureUrl ?? "",
+  };
+}
+
+function sanitizeMemberSnapshot(snapshot: Member): Member {
+  return {
+    checkInId: snapshot.checkInId,
+    id: snapshot.id,
+    name: snapshot.name,
+    initials: snapshot.initials,
+    date: snapshot.date,
+    createdDate: snapshot.createdDate,
+    color: snapshot.color,
+    pictureUrl: snapshot.pictureUrl,
+    syncStatus: snapshot.syncStatus,
+  };
+}
+
+export function saveCachedRoster(roster: CachedRosterMember[]): void {
+  writeJson(ROSTER_STORAGE_KEY, roster.map(toCachedRosterMember));
+}
+
+export function loadCachedRoster(): CachedRosterMember[] {
+  const parsed = readJson<CachedRosterMember[]>(ROSTER_STORAGE_KEY, []);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter(
+      (entry): entry is CachedRosterMember =>
+        Boolean(entry) &&
+        typeof entry.id === "string" &&
+        typeof entry.memberId === "string" &&
+        typeof entry.name === "string",
+    )
+    .map(toCachedRosterMember);
 }
 
 export function findRosterMember(
-  roster: DirectoryMember[],
+  roster: CachedRosterMember[],
   rawMemberId: string,
-): DirectoryMember | undefined {
+): CachedRosterMember | undefined {
   const normalized = rawMemberId.trim();
   if (!normalized) return undefined;
   return roster.find((member) => member.memberId === normalized);
@@ -98,13 +145,131 @@ export function loadOutbox(eventId?: string): OutboxItem[] {
   return parsed.filter((item) => item.eventId === eventId);
 }
 
+export function getPendingOutboxCount(eventId?: string): number {
+  return loadOutbox(eventId).length;
+}
+
 export function saveOutbox(items: OutboxItem[]): void {
   writeJson(OUTBOX_STORAGE_KEY, items);
+  notifyOutboxChanged();
+}
+
+export function subscribeOutboxCount(
+  listener: (count: number) => void,
+  eventId?: string,
+): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  const handleChange = () => {
+    listener(getPendingOutboxCount(eventId));
+  };
+
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === OUTBOX_STORAGE_KEY) {
+      handleChange();
+    }
+  };
+
+  window.addEventListener(OUTBOX_CHANGE_EVENT, handleChange);
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    window.removeEventListener(OUTBOX_CHANGE_EVENT, handleChange);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+export async function clearDeviceCaches(): Promise<void> {
+  const storage = getStorage();
+  if (storage) {
+    try {
+      storage.removeItem(ROSTER_STORAGE_KEY);
+      storage.removeItem(OUTBOX_STORAGE_KEY);
+      storage.removeItem(ACTIVE_USER_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures.
+    }
+  }
+  notifyOutboxChanged();
+
+  if (
+    typeof window !== "undefined" &&
+    "caches" in window &&
+    typeof window.caches?.delete === "function"
+  ) {
+    try {
+      await window.caches.delete(PHOTO_CACHE_NAME);
+    } catch {
+      // Ignore CacheStorage deletion errors in restricted contexts.
+    }
+  }
+}
+
+export async function reconcileCacheOwner(
+  userId: string,
+): Promise<{ cleared: boolean }> {
+  const normalizedUserId = userId.trim();
+  if (!normalizedUserId) return { cleared: false };
+
+  const storage = getStorage();
+  if (!storage) return { cleared: false };
+
+  let previousUserId: string | null = null;
+  try {
+    previousUserId = storage.getItem(ACTIVE_USER_STORAGE_KEY);
+  } catch {
+    return { cleared: false };
+  }
+
+  if (previousUserId === normalizedUserId) {
+    return { cleared: false };
+  }
+
+  if (previousUserId && previousUserId !== normalizedUserId) {
+    await clearDeviceCaches();
+    try {
+      storage.setItem(ACTIVE_USER_STORAGE_KEY, normalizedUserId);
+    } catch {
+      // Ignore storage quota or private-browsing write failures.
+    }
+    return { cleared: true };
+  }
+
+  // First run after upgrading from a legacy build without an active-user marker:
+  // drop any full-PII legacy roster and strip contact fields from queued snapshots
+  // without discarding pending check-ins.
+  try {
+    storage.removeItem(ROSTER_STORAGE_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
+
+  const existingOutbox = loadOutbox();
+  if (existingOutbox.length > 0) {
+    const sanitized = existingOutbox.map((item) =>
+      isDeleteItem(item)
+        ? item
+        : {
+            ...item,
+            memberSnapshot: sanitizeMemberSnapshot(item.memberSnapshot),
+          },
+    );
+    saveOutbox(sanitized);
+  }
+
+  try {
+    storage.setItem(ACTIVE_USER_STORAGE_KEY, normalizedUserId);
+  } catch {
+    // Ignore storage quota or private-browsing write failures.
+  }
+
+  return { cleared: false };
 }
 
 export function enqueueOutboxCheckIn(
   eventId: string,
-  member: DirectoryMember,
+  member: CachedRosterMember,
   now = new Date(),
 ): OutboxCheckInItem {
   const clientCheckInId = `local-${crypto.randomUUID()}`;
@@ -119,10 +284,6 @@ export function enqueueOutboxCheckIn(
     date: createdDate,
     createdDate,
     color: getAvatarColor(member.name),
-    email: member.email,
-    phone: member.phone,
-    address: member.address,
-    dob: member.dob,
     pictureUrl: member.pictureUrl,
     syncStatus: "pending",
   };
@@ -220,7 +381,7 @@ export function getRetryDelayMs(retryCount: number): number {
   );
 }
 
-export async function flushOutbox(options: {
+async function runFlushOutbox(options: {
   eventId?: string;
   syncFn: (
     item: OutboxCheckInItem,
@@ -304,6 +465,36 @@ export async function flushOutbox(options: {
     remainingCount: loadOutbox(eventId).length,
     hadError: false,
   };
+}
+
+export async function flushOutbox(options: {
+  eventId?: string;
+  syncFn: (
+    item: OutboxCheckInItem,
+  ) => Promise<DashboardData["checkIns"][number]>;
+  deleteFn?: (item: OutboxDeleteItem) => Promise<void>;
+  onItemSynced?: (
+    clientCheckInId: string,
+    synced: DashboardData["checkIns"][number],
+  ) => void;
+  onItemDeleted?: (checkInId: string) => void;
+}): Promise<{
+  syncedCount: number;
+  remainingCount: number;
+  hadError: boolean;
+}> {
+  let releaseLock!: () => void;
+  const previous = flushMutex;
+  flushMutex = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
+
+  await previous;
+  try {
+    return await runFlushOutbox(options);
+  } finally {
+    releaseLock();
+  }
 }
 
 export async function warmMemberPhotos(
