@@ -167,7 +167,7 @@ export function PhotoStep({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-14 min-h-11 text-base font-bold"
+                  className="h-11 text-[15px] font-semibold"
                   onClick={onRetake}
                 >
                   <Camera className="size-5" />
@@ -176,7 +176,7 @@ export function PhotoStep({
                 <Button
                   type="button"
                   variant="secondary"
-                  className="h-14 min-h-11 text-base font-bold"
+                  className="h-11 text-[15px] font-semibold"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Upload className="size-5" />
@@ -268,7 +268,7 @@ export function PhotoStep({
                   <Button
                     type="button"
                     variant="secondary"
-                    className="h-14 min-h-11 text-base font-bold"
+                    className="h-11 text-[15px] font-semibold"
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <Upload className="size-5" />
@@ -276,7 +276,7 @@ export function PhotoStep({
                   </Button>
                   <Button
                     type="button"
-                    className="h-14 min-h-11 text-base font-bold"
+                    className="h-11 text-[15px] font-semibold"
                     onClick={handleCaptureClick}
                     disabled={Boolean(cameraError) || isStartingCamera}
                   >
@@ -315,7 +315,7 @@ export function PhotoStep({
               <Button
                 type="button"
                 variant="outline"
-                className="h-14 min-h-11 px-5 text-base font-bold"
+                className="h-11 px-5 text-[15px] font-semibold"
                 onClick={onRetake}
               >
                 <Camera className="size-5" />
@@ -323,7 +323,7 @@ export function PhotoStep({
               </Button>
               <Button
                 type="button"
-                className="h-14 min-h-11 text-base font-bold sm:min-w-[180px]"
+                className="h-11 text-[15px] font-semibold sm:min-w-[180px]"
                 onClick={onNext}
               >
                 Next
@@ -334,7 +334,7 @@ export function PhotoStep({
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <Button
                 type="button"
-                className="h-14 min-h-11 w-full text-base font-bold sm:order-3 sm:w-auto sm:min-w-[180px]"
+                className="h-11 w-full text-[15px] font-semibold sm:order-3 sm:w-auto sm:min-w-[180px]"
                 onClick={handleCaptureClick}
                 disabled={Boolean(cameraError) || isStartingCamera}
               >
@@ -344,7 +344,7 @@ export function PhotoStep({
               <Button
                 type="button"
                 variant="secondary"
-                className="h-14 min-h-11 w-full text-base font-bold sm:order-2 sm:w-auto"
+                className="h-11 w-full text-[15px] font-semibold sm:order-2 sm:w-auto"
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload className="size-5" />

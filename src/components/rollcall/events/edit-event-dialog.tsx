@@ -389,7 +389,7 @@ function EditEventContent({
               loading={isSubmitting}
               loadingText="Saving…"
               disabled={!canSave || isBusy}
-              className="h-14 min-h-11 w-full text-[17px] font-bold disabled:bg-[#C5CDD0] disabled:text-white disabled:opacity-100"
+              className="h-11 w-full text-[15px] font-semibold disabled:bg-[#C5CDD0] disabled:text-white disabled:opacity-100"
             >
               Save changes
             </Button>

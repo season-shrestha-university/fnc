@@ -115,7 +115,7 @@ export function DashboardMetrics({ events }: { events: EventSummary[] }) {
             <Link
               href={`/events/${latestEvent.id}/check-in`}
               prefetch={true}
-              className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-[17px] font-bold text-primary-foreground transition-colors hover:bg-primary-strong"
+              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground transition-colors hover:bg-primary-strong"
             >
               <ScanLine className="size-5" />
               Open check-in

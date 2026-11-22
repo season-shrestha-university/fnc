@@ -138,7 +138,7 @@ export function FieldsStep({
           variant="outline"
           size="lg"
           disabled={isSubmitting}
-          className="h-14 min-h-11 px-5 text-[17px] font-bold"
+          className="h-11 px-5 text-[15px] font-semibold"
           onClick={onBack}
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
@@ -149,7 +149,7 @@ export function FieldsStep({
           size="lg"
           loading={isSubmitting}
           loadingText="Creating…"
-          className="h-14 min-h-11 w-full text-[17px] font-bold"
+          className="h-11 w-full text-[15px] font-semibold"
           onClick={onCreate}
         >
           Create event

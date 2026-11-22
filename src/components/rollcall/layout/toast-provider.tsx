@@ -422,7 +422,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                         type="button"
                         variant="ghost"
                         onClick={handleUndo}
-                        className="h-12 min-h-11 flex-1 bg-white/15 text-base font-bold text-white hover:bg-white/25 hover:text-white"
+                        className="h-11 flex-1 bg-white/15 text-[15px] font-semibold text-white hover:bg-white/25 hover:text-white"
                       >
                         Undo
                       </Button>
@@ -430,7 +430,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     <Button
                       type="button"
                       onClick={startDoorExit}
-                      className="h-12 min-h-11 flex-1 bg-white text-base font-bold text-primary hover:bg-white/90"
+                      className="h-11 flex-1 bg-white text-[15px] font-semibold text-primary hover:bg-white/90"
                     >
                       Done
                     </Button>
@@ -439,7 +439,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   <Button
                     type="button"
                     onClick={startDoorExit}
-                    className={`h-12 min-h-11 w-full text-base font-bold ${
+                    className={`h-11 w-full text-[15px] font-semibold ${
                       doorSheet.variant === "duplicate"
                         ? "bg-[#8A5A2B] text-white hover:bg-[#744A22]"
                         : "bg-white text-destructive hover:bg-white/90"

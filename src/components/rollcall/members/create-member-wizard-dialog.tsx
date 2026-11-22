@@ -471,7 +471,7 @@ function CreateMemberWizardContent({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-12 min-h-11 font-bold"
+                  className="h-11 text-[15px] font-semibold"
                   onClick={() => setShowDiscardConfirm(false)}
                 >
                   Keep editing
@@ -479,7 +479,7 @@ function CreateMemberWizardContent({
                 <Button
                   type="button"
                   variant="destructive"
-                  className="h-12 min-h-11 font-bold"
+                  className="h-11 text-[15px] font-semibold"
                   onClick={performClose}
                 >
                   Discard

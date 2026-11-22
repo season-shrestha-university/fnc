@@ -815,7 +815,7 @@ export default function CheckInView({
                 Hold the member&apos;s QR code inside the frame.
               </p>
               <Button
-                size="lg"
+                size="xl"
                 className="mt-3 w-full"
                 onClick={startScan}
                 disabled={isScanning || isCheckInPending}

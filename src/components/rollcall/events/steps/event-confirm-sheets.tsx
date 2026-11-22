@@ -51,14 +51,14 @@ export function DiscardChangesSheet({
             <Button
               type="button"
               variant="outline"
-              className="h-12 min-h-11 font-bold"
+              className="h-11 text-[15px] font-semibold"
               onClick={onKeepEditing}
             >
               Keep editing
             </Button>
             <Button
               type="button"
-              className="h-12 min-h-11 bg-destructive font-bold text-white hover:bg-destructive/90"
+              className="h-11 bg-destructive text-[15px] font-semibold text-white hover:bg-destructive/90"
               onClick={onDiscard}
             >
               Discard
@@ -124,7 +124,7 @@ export function DeleteEventSheet({
               type="button"
               variant="outline"
               disabled={isDeleting}
-              className="h-12 min-h-11 font-bold"
+              className="h-11 text-[15px] font-semibold"
               onClick={onCancel}
             >
               Cancel
@@ -134,7 +134,7 @@ export function DeleteEventSheet({
               loading={isDeleting}
               loadingText="Deleting event…"
               disabled={isDeleting}
-              className="h-12 min-h-11 bg-destructive font-bold text-white hover:bg-destructive/90"
+              className="h-11 bg-destructive text-[15px] font-semibold text-white hover:bg-destructive/90"
               onClick={onConfirm}
             >
               Delete event

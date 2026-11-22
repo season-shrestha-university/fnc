@@ -26,21 +26,21 @@ async function EventDetailsContent({
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link
-          className="inline-flex h-14 items-center rounded-lg bg-primary px-5 text-[17px] font-bold text-primary-foreground transition-colors hover:bg-primary-strong"
+          className="inline-flex h-12 items-center rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground transition-colors hover:bg-primary-strong"
           href={`/events/${event.id}/check-in`}
           prefetch={true}
         >
           Scan / check-in
         </Link>
         <Link
-          className="inline-flex h-14 items-center rounded-lg bg-card px-5 text-[17px] font-bold ring-1 ring-border transition-colors hover:bg-muted"
+          className="inline-flex h-12 items-center rounded-lg bg-card px-5 text-base font-bold ring-1 ring-border transition-colors hover:bg-muted"
           href={`/events/${event.id}/check-in`}
           prefetch={true}
         >
           View attendance
         </Link>
         <Link
-          className="inline-flex h-14 items-center rounded-lg bg-card px-5 text-[17px] font-bold ring-1 ring-border transition-colors hover:bg-muted"
+          className="inline-flex h-12 items-center rounded-lg bg-card px-5 text-base font-bold ring-1 ring-border transition-colors hover:bg-muted"
           href={`/events/${event.id}/check-in`}
           prefetch={true}
         >

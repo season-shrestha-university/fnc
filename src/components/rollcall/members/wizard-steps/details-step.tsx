@@ -226,7 +226,7 @@ export function DetailsStep({
           <Button
             type="button"
             variant="outline"
-            className="h-14 min-h-11 px-5 text-base font-bold"
+            className="h-11 px-5 text-[15px] font-semibold"
             onClick={onBack}
           >
             <ArrowLeft className="size-5" />
@@ -234,7 +234,7 @@ export function DetailsStep({
           </Button>
           <Button
             type="submit"
-            className="h-14 min-h-11 text-base font-bold sm:min-w-[180px]"
+            className="h-11 text-[15px] font-semibold sm:min-w-[180px]"
           >
             Next
             <ArrowRight className="size-5" />

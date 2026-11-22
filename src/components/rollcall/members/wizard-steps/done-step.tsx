@@ -161,7 +161,7 @@ export function DoneStep({
         <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <Button
             type="button"
-            className="h-14 min-h-11 w-full text-base font-bold sm:order-3 sm:w-auto sm:flex-1"
+            className="h-11 w-full text-[15px] font-semibold sm:order-3 sm:w-auto sm:flex-1"
             onClick={handleDownloadQr}
             disabled={!qrDataUrl || isDownloading}
             loading={isDownloading}
@@ -172,7 +172,7 @@ export function DoneStep({
           <Button
             type="button"
             variant="outline"
-            className="h-14 min-h-11 w-full text-base font-bold sm:order-2 sm:w-auto"
+            className="h-11 w-full text-[15px] font-semibold sm:order-2 sm:w-auto"
             onClick={handlePrintQr}
             disabled={!qrDataUrl || isPrinting}
             loading={isPrinting}
@@ -183,7 +183,7 @@ export function DoneStep({
           <Button
             type="button"
             variant="secondary"
-            className="h-14 min-h-11 w-full text-base font-bold sm:order-4 sm:w-full"
+            className="h-11 w-full text-[15px] font-semibold sm:order-4 sm:w-full"
             onClick={onAddAnother}
           >
             <Plus className="size-5" />

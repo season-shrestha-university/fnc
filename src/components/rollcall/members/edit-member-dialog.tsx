@@ -543,7 +543,7 @@ function EditMemberContent({
                 type="button"
                 variant="outline"
                 disabled={isSubmitting}
-                className="h-14 min-h-11 px-6 text-base font-bold"
+                className="h-11 px-6 text-[15px] font-semibold"
                 onClick={requestClose}
               >
                 Cancel
@@ -553,7 +553,7 @@ function EditMemberContent({
                 loading={isSubmitting}
                 loadingText="Saving…"
                 disabled={!canSave || isSubmitting}
-                className="h-14 min-h-11 text-base font-bold disabled:bg-[#C5CDD0] disabled:text-white disabled:opacity-100 sm:min-w-[200px]"
+                className="h-11 text-[15px] font-semibold disabled:bg-[#C5CDD0] disabled:text-white disabled:opacity-100 sm:min-w-[200px]"
               >
                 Save changes
               </Button>
@@ -589,7 +589,7 @@ function EditMemberContent({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-12 min-h-11 font-bold"
+                  className="h-11 text-[15px] font-semibold"
                   onClick={() => setShowDiscardConfirm(false)}
                 >
                   Keep editing
@@ -597,7 +597,7 @@ function EditMemberContent({
                 <Button
                   type="button"
                   variant="destructive"
-                  className="h-12 min-h-11 font-bold"
+                  className="h-11 text-[15px] font-semibold"
                   onClick={performClose}
                 >
                   Discard

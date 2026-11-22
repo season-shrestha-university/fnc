@@ -48,7 +48,7 @@ export function DoneStep({
         <Button
           type="button"
           size="lg"
-          className="h-14 min-h-11 w-full text-[17px] font-bold"
+          className="h-11 w-full text-[15px] font-semibold"
           onClick={onStartCheckIn}
         >
           Start check-in
@@ -57,7 +57,7 @@ export function DoneStep({
           type="button"
           variant="outline"
           size="lg"
-          className="h-14 min-h-11 w-full text-[17px] font-bold"
+          className="h-11 w-full text-[15px] font-semibold"
           onClick={onBackToEvents}
         >
           Back to events
